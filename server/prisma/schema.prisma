@@ -1,0 +1,476 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./vortex.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id               String   @id @default(cuid())
+  name             String
+  email            String   @unique
+  passwordHash     String
+  role             String   @default("superadmin") // superadmin, admin, developer, client
+  avatarUrl        String?
+  twoFactorSecret  String?
+  twoFactorEnabled Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model Server {
+  id                String   @id @default(cuid())
+  name              String
+  ip                String
+  port              Int      @default(22)
+  username          String   @default("root")
+  authType          String   @default("key") // key, password
+  encryptedAuthData String?  // Encrypted SSH key or password
+  status            String   @default("online") // online, warning, offline, maintenance
+  tags              String   @default("[]") // JSON string of tags
+  os                String   @default("Ubuntu 24.04 LTS")
+  location          String   @default("Singapore (SG1)")
+  locationFlag      String   @default("🇸🇬")
+  cpuCores          Int      @default(4)
+  totalRamGb        Int      @default(16)
+  totalDiskGb       Int      @default(100)
+  currentCpu        Float    @default(0)
+  currentRam        Float    @default(0)
+  currentDisk       Float    @default(0)
+  networkTrafficMb  Float    @default(0)
+  pingMs            Int      @default(20)
+  uptime            String   @default("0d")
+  provider          String?  @default("DigitalOcean")
+  clientId          String?
+  clientName        String?
+  lastChecked       DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model DockerContainer {
+  id             String   @id @default(cuid())
+  serverId       String
+  serverName     String
+  name           String
+  image          String
+  status         String   @default("running") // running, stopped, restarting, error
+  stateText      String   @default("Up")
+  ports          String   @default("[]") // JSON string of ports
+  cpuPercent     Float    @default(0)
+  memoryMb       Float    @default(0)
+  memoryUsageMb  Float    @default(0)
+  memoryLimitMb  Float    @default(1024)
+  createdTime    String   @default("Just now")
+  command        String?
+  restartCount   Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model AppProject {
+  id                 String   @id @default(cuid())
+  name               String
+  serverId           String
+  serverName         String
+  repoUrl            String
+  branch             String   @default("main")
+  autoDeploy         Boolean  @default(true)
+  autoDeployEnabled  Boolean  @default(true)
+  deployPath         String   @default("/var/www/app")
+  buildCommand       String   @default("npm install && npm run build")
+  runCommand         String   @default("pm2 restart app || pm2 start npm --name app -- start")
+  domain             String?
+  port               Int      @default(3000)
+  envVars            String   @default("{}") // JSON string of key-values
+  envVariables       String?  @default("")
+  status             String   @default("idle") // idle, building, running, failed
+  lastDeployStatus   String   @default("idle")
+  webhookToken       String   @unique
+  webhookSecret      String
+  preDeployScript    String?  @default("")
+  postDeployScript   String?  @default("")
+  dockerComposeYaml  String?  @default("")
+  appUrl             String?  @default("")
+  lastDeployTime     DateTime?
+  lastDeployedAt     DateTime?
+  currentCommit      String?
+  currentAuthor      String?
+  commitMessage      String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model DeploymentHistory {
+  id              String   @id @default(cuid())
+  projectId       String
+  projectName     String
+  serverId        String?
+  serverName      String?
+  commitHash      String
+  commitMessage   String
+  author          String
+  branch          String
+  triggerSource   String?  @default("manual")
+  status          String   @default("success") // success, failed, running
+  startedAt       DateTime @default(now())
+  durationSec     Int      @default(0)
+  durationSeconds Int?     @default(0)
+  logs            String   @default("")
+  logsJson        String   @default("[]")
+}
+
+model FirewallRule {
+  id         String   @id @default(cuid())
+  serverId   String
+  serverName String?
+  port       String   @default("80")
+  protocol   String   @default("tcp") // tcp, udp, any
+  action     String   @default("allow") // allow, deny
+  source     String   @default("0.0.0.0/0")
+  fromIp     String?  @default("0.0.0.0/0")
+  comment    String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+}
+
+model BannedIp {
+  id          String   @id @default(cuid())
+  serverId    String
+  serverName  String?
+  ip          String
+  jail        String   @default("sshd")
+  country     String?  @default("Unknown")
+  countryCode String?  @default("US")
+  failures    Int?     @default(5)
+  expiresAt   DateTime? @default(now())
+  bannedAt    DateTime @default(now())
+  reason      String   @default("Too many failed attempts")
+}
+
+model SSHKey {
+  id                     String   @id @default(cuid())
+  name                   String
+  publicKey              String
+  fingerprint            String
+  associatedServersCount Int      @default(0)
+  createdAt              DateTime @default(now())
+}
+
+model BackupJob {
+  id             String   @id @default(cuid())
+  serverId       String
+  serverName     String
+  name           String
+  type           String?  @default("directory")
+  sourcePath     String   @default("/var/www")
+  schedule       String   @default("0 2 * * *") // Daily 2 AM
+  retentionDays  Int      @default(7)
+  destination    String   @default("s3") // local, s3
+  targetStorage  String?  @default("s3")
+  s3Bucket       String?  @default("vortex-backups")
+  status         String?  @default("never")
+  lastRun        DateTime?
+  lastBackupAt   DateTime? @default(now())
+  lastBackupSize String?  @default("0 MB")
+  lastStatus     String   @default("never") // success, failed, running, never
+  sizeMb         Float    @default(0)
+  createdAt      DateTime @default(now())
+}
+
+model ScriptTemplate {
+  id          String   @id @default(cuid())
+  name        String
+  description String
+  content     String   @default("")
+  command     String   @default("")
+  category    String   @default("general")
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  userName  String   @default("System")
+  user      String?
+  userRole  String?  @default("superadmin")
+  category  String   @default("system")
+  action    String
+  target    String
+  details   String?
+  status    String   @default("success") // success, failed, warning
+  timestamp DateTime @default(now())
+}
+
+model ProxyHost {
+  id                String   @id @default(cuid())
+  serverId          String
+  serverName        String
+  domain            String   @default("example.com")
+  domainNames       String   @default("[]") // JSON string of domains
+  forwardHost       String   @default("127.0.0.1")
+  forwardPort       Int      @default(80)
+  forwardScheme     String   @default("http") // http, https
+  sslEnabled        Boolean  @default(false)
+  sslType           String   @default("letsencrypt")
+  sslProvider       String   @default("letsencrypt") // letsencrypt, custom
+  sslForceHttps     Boolean  @default(true)
+  sslHsts           Boolean  @default(true)
+  sslHttp2          Boolean  @default(true)
+  sslExpiresAt      DateTime?
+  autoRenew         Boolean  @default(true)
+  status            String   @default("active") // active, disabled, error
+  active            Boolean  @default(true)
+  websocketSupport  Boolean  @default(true)
+  webSockets        Boolean  @default(true)
+  blockExploits     Boolean  @default(true)
+  hsts              Boolean  @default(true)
+  customNginxConfig String?
+  customNginxConf   String?
+  accessListId      String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model RemoteFileItem {
+  id           String   @id @default(cuid())
+  serverId     String
+  name         String
+  path         String
+  isDirectory  Boolean  @default(false)
+  sizeBytes    Int      @default(0)
+  permissions  String   @default("0644")
+  owner        String   @default("root")
+  group        String   @default("root")
+  modifiedAt   DateTime @default(now())
+}
+
+model DatabaseTable {
+  id         String   @id @default(cuid())
+  serverId   String
+  serverName String
+  dbEngine   String   @default("mysql") // mysql, postgresql, redis, sqlite
+  dbName     String
+  tableName  String
+  rowCount   Int      @default(0)
+  dataSizeKb Float    @default(0)
+  indexSizeKb Float   @default(0)
+  createdAt  DateTime @default(now())
+}
+
+model RedisKeyItem {
+  id         String   @id @default(cuid())
+  serverId   String
+  serverName String
+  key        String
+  type       String   @default("string") // string, list, set, zset, hash
+  ttlSec     Int      @default(-1)
+  sizeBytes  Int      @default(0)
+}
+
+model UptimeProbe {
+  id                  String   @id @default(cuid())
+  serverId            String?
+  name                String
+  url                 String   @default("http://127.0.0.1:3001/api/health")
+  targetUrl           String?  @default("http://127.0.0.1:3001/api/health")
+  targetAddress       String?  @default("http://127.0.0.1:3001/api/health")
+  type                String   @default("HTTP")
+  method              String   @default("GET")
+  intervalMinutes     Int      @default(5)
+  status              String   @default("operational") // operational, degraded, down, paused
+  currentLatencyMs    Int      @default(0)
+  responseTimeMs      Int      @default(0)
+  uptimePercent       Float    @default(100.0)
+  uptime90DaysPercent Float    @default(100.0)
+  lastChecked         DateTime @default(now())
+  consecutiveFails    Int      @default(0)
+  slaHistoryJson      String   @default("[]") // 90-day daily statuses
+  createdAt           DateTime @default(now())
+}
+
+model CronTask {
+  id            String   @id @default(cuid())
+  serverId      String
+  serverName    String
+  name          String
+  schedule      String?  @default("0 3 * * *")
+  scheduleHuman String?  @default("Every day at 3:00 AM")
+  expression    String   @default("0 3 * * *") // e.g. "0 3 * * *"
+  command       String   @default("echo 'cron run'")
+  user          String   @default("root")
+  enabled       Boolean  @default(true)
+  active        Boolean  @default(true)
+  lastRun       DateTime?
+  lastRunAt     DateTime?
+  lastStatus    String   @default("idle") // success, failed, running, idle
+  lastOutput    String?
+  createdAt     DateTime @default(now())
+}
+
+model AlertChannel {
+  id            String   @id @default(cuid())
+  name          String
+  type          String   @default("telegram") // telegram, discord, email, webhook, slack
+  config        String   @default("{}") // JSON string of config (e.g. webhook URL or chat ID)
+  targetAddress String?
+  eventsJson    String   @default("[]")
+  enabled       Boolean  @default(true)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+}
+
+model AppTemplate {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  category        String   @default("cms")
+  description     String
+  icon            String
+  dockerImage     String
+  defaultPort     Int      @default(80)
+  defaultEnv      String   @default("{}")
+  composeTemplate String
+  tags            String   @default("[]")
+  popular         Boolean  @default(false)
+  createdAt       DateTime @default(now())
+}
+
+model DnsRecord {
+  id         String   @id @default(cuid())
+  domain     String?  @default("myvortex.io")
+  zoneName   String   @default("myvortex.io")
+  name       String   // e.g. "api.myvortex.io"
+  type       String   @default("A") // A, AAAA, CNAME, TXT, MX
+  content    String   // IP or target domain
+  ttl        Int      @default(1) // 1 = Auto, 300, 3600
+  proxied    Boolean  @default(true)
+  comment    String?
+  lastSynced DateTime @default(now())
+  createdAt  DateTime @default(now())
+}
+
+model BenchmarkResult {
+  id             String   @id @default(cuid())
+  serverId       String
+  serverName     String
+  provider       String?  @default("DigitalOcean")
+  cpuSingleScore Float    @default(0)
+  cpuMultiScore  Float    @default(0)
+  ramReadMbSec   Float    @default(0)
+  ramWriteMbSec  Float    @default(0)
+  diskReadMbSec  Float    @default(0)
+  diskWriteMbSec Float    @default(0)
+  diskWriteMb    Float?   @default(0)
+  diskReadMb     Float?   @default(0)
+  diskIops       Float    @default(0)
+  netDownloadMbps Float   @default(0)
+  netUploadMbps  Float    @default(0)
+  netLatencyMs   Int?     @default(15)
+  overallScore   Int      @default(0)
+  logsJson       String?  @default("[]")
+  date           String?  @default("")
+  executedAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
+}
+
+model TeamMember {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  role         String   @default("developer") // superadmin, admin, developer, client
+  status       String   @default("active") // active, invited, suspended
+  avatarUrl    String?
+  lastActiveAt DateTime? @default(now())
+  assignedServerIds String @default("[]") // JSON string of server IDs
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model ApiToken {
+  id              String   @id @default(cuid())
+  name            String
+  tokenHash       String
+  tokenMasked     String?
+  fullToken       String?
+  prefix          String?   // e.g. "vtx_live_abc..."
+  role            String   @default("admin")
+  permissionsJson String   @default("[]")
+  lastUsedAt      DateTime?
+  expiresAt       String?
+  createdAt       DateTime @default(now())
+}
+
+model DocArticle {
+  id        String   @id @default(cuid())
+  title     String
+  slug      String   @unique
+  category  String   @default("getting-started")
+  summary   String
+  content   String
+  updatedAt DateTime @default(now())
+}
+
+model SystemSetting {
+  id                    String   @id @default("global")
+  platformName          String   @default("VortexOps Enterprise")
+  panelDomain           String   @default("https://panel.vortexops.io")
+  timezone              String   @default("Asia/Jakarta (UTC+7)")
+  
+  // 🤖 AI DevOps Engine & LLM Gateway
+  aiProvider            String   @default("gemini") // gemini, claude, openai, deepseek, ollama
+  aiApiKey              String?
+  aiModel               String   @default("gemini-3.5-flash")
+  aiCustomEndpoint      String?  // e.g. http://localhost:11434/v1
+  
+  // Cloudflare API
+  cloudflareApiToken    String?
+  cloudflareZoneId      String?
+  cloudflareEmail       String?
+  
+  // S3 / R2 Storage Vault
+  s3Endpoint            String?
+  s3Region              String?  @default("ap-southeast-1")
+  s3Bucket              String?  @default("vortex-backups")
+  s3AccessKey           String?
+  s3SecretKey           String?
+  
+  // SMTP Email Gateway
+  smtpHost              String?
+  smtpPort              Int?     @default(587)
+  smtpUser              String?
+  smtpPass              String?
+  smtpSenderEmail       String?
+  smtpTls               Boolean  @default(true)
+  
+  // Alert Thresholds & Notification
+  alertCpuPercent       Int      @default(85)
+  alertRamPercent       Int      @default(90)
+  alertDiskPercent      Int      @default(85)
+  telegramBotToken      String?
+  telegramChatId        String?
+  discordWebhookUrl     String?
+  slackWebhookUrl       String?
+  
+  // Security Policies
+  sessionTimeoutMinutes Int      @default(120)
+  ipWhitelist           String?  @default("")
+  enforce2FA            Boolean  @default(false)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  title     String
+  message   String
+  type      String   @default("info") // info, success, warning, danger
+  category  String   @default("system") // server, deploy, security, backup, uptime
+  read      Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+}

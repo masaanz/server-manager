@@ -1,0 +1,31 @@
+services:
+  vortexops:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: vortexops/control-plane:latest
+    container_name: vortexops-master
+    restart: always
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - HOST=0.0.0.0
+      - NODE_ENV=production
+      - JWT_SECRET=vortex_jwt_master_secret_change_me_2026
+      - ENCRYPTION_MASTER_KEY=vortexops_aes_256_gcm_master_key_32_bytes_long!
+      - DATABASE_URL=file:./prisma/vortex.db
+      - CORS_ORIGIN=http://localhost:3001,http://127.0.0.1:3001
+    volumes:
+      - vortex-data:/app/server/prisma
+      - ~/.ssh:/root/.ssh:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  vortex-data:
+    driver: local
